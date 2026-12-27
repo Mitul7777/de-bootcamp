@@ -1,7 +1,15 @@
 import json 
 import csv
 import requests
+import logging
 
+# Configure logging
+logging.basicConfig(level=logging.INFO,
+                    format="%(asctime)s, %(levelname)s, %(message)s",
+                    handlers=[logging.FileHandler("fetch_todos.log"),
+                             logging.StreamHandler()]
+
+)
 def fetch_todo_title(todo_id):
     try:
         response = requests.get(f"https://jsonplaceholder.typicode.com/todos/{todo_id}", timeout=10)
@@ -9,36 +17,36 @@ def fetch_todo_title(todo_id):
         data = response.json()
         return data['title']
     except requests.exceptions.HTTPError as error:
-        print("Server said no:", error)
+        logging.error("Server said no: %s", error)
         return None
     except requests.exceptions.RequestException as error:
-        print("Could not reach the server:", error)
+        logging.error("Could not reach the server: %s", error)
         return None
 
 
 title = fetch_todo_title(4) 
 if title is None:
-    print("!!! Warning !!! : No title found for the given todo_id.")
+    logging.error("No title found for the given todo_id.")
 else:
-    print("Title:", title)
-    
+    logging.info("Title: %s", title)
+
 def fetch_todos_list():
     try:
         response = requests.get(f"https://jsonplaceholder.typicode.com/todos", timeout=10)
         response.raise_for_status()  # Raise an exception for HTTP errors
         data = response.json()
-        print(f"Number of todos fetched: {len(data)}")  # Print the length of the data to verify the response
+        logging.info("Number of todos fetched: %d", len(data))
         return data
     except requests.exceptions.HTTPError as error:
-            print("Failed to fetch todos list:", error)
+            logging.error("Failed to fetch todos list: %s", error)
             return None
     except requests.exceptions.RequestException as error:
-            print("Could not reach the server:", error)
+            logging.error("Could not reach the server: %s", error)
             return None
 
 todos_list = fetch_todos_list()  
 if todos_list is None:
-    print("!!! Warning !!! : Could not fetch todos list.")
+    logging.error("Could not fetch todos list.")
     raise SystemExit(1) # the script stops with SystemExit(1) instead of writing a file of zeros
 
 # Test data. Adding just broken records
@@ -50,16 +58,16 @@ def validate_todo(todo):
     # checck 1: Check every needed key must be present: 'userId', 'id', 'title', and 'completed'.
     for key in ['userId', 'id', 'title', 'completed']:
         if key not in todo:
-            return f"!!! Warning !!! : Missing key '{key}' in todo: {todo}"
+            return f"Missing key '{key}' "
     # check 2: Check the data types of each key.
     if not isinstance(todo['userId'], int):
-        return f"!!! Warning !!! : Invalid data type for 'userId' in todo: {todo}"
+        return f"Invalid data type for 'userId' "
     if not isinstance(todo['id'], int):
-        return f"!!! Warning !!! : Invalid data type for 'id' in todo: {todo}"
+        return f"Invalid data type for 'id' "
     if not isinstance(todo['title'], str):
-        return f"!!! Warning !!! : Invalid data type for 'title' in todo: {todo}"
+        return f"Invalid data type for 'title' "
     if not isinstance(todo['completed'], bool):
-        return f"!!! Warning !!! : Invalid data type for 'completed' in todo: {todo}"
+        return f"Invalid data type for 'completed' "
     return None  # Return None if all checks pass
 
 
@@ -74,8 +82,11 @@ for todo in todos_list:
     else:
         rejected_todo.append({"id": todo.get('id'), "reason": reason})
 
-print(f" Recived : {len(todos_list)}, Accepted: {len(accepted_todo)}, Rejected: {len(rejected_todo)}")
-print("Rejected todos and reasons:", rejected_todo)
+logging.info("Received: %d, Accepted: %d, Rejected: %d", len(todos_list), len(accepted_todo), len(rejected_todo))
+
+for item in rejected_todo:
+    logging.warning("Rejected todo: %s Reason: %s", item["id"],item["reason"])
+
 
 
 
@@ -99,26 +110,31 @@ for todo in accepted_todo:
 
 # Recocilation: Check if the sum of completed and incompleted todos equals the total number of todos.
 if completed + incompleted == len(accepted_todo):
-    print("Reconciliation successful: The sum of completed and incompleted todos matches the total number of todos.")   
+    logging.info("Check Ok: completed + incompleted matches with accepted todo .")
 else:
-    print("!!! Warning !!! : Reconciliation failed: The sum of completed and incompleted todos does not match the total number of todos.")
+    logging.error("Check Failed: completed + incompleted  does not match accepted todo .")
+    raise SystemExit(1) # the script stops with SystemExit(1) instead of writing a file of zeros
 
 # Reconciliation: the per user count of todos should match the total number of todos.
-if sum(todos_per_user.values()) == len(accepted_todo):
-    print("Reconciliation successful: The sum of todos per user matches the total number of todos.")   
+if sum(todos_per_user.values()) == len(accepted_todo) :
+    logging.info("Check Ok: The sum of todos per user matches the total number of todos.")
 else:
-    print("!!! Warning !!! : Reconciliation failed: The sum of todos per user does not match the total number of todos.")   
-
+    logging.error("Check Failed: The sum of todos per user does not match the total number of todos.")
+    raise SystemExit(1)
 
 # Final Reconcile
-if len(todos_list) == len(accepted_todo) + len(rejected_todo):
-    print("Final check is successful: every row is accounted for .")
+if len(todos_list) == len(accepted_todo) + len(rejected_todo) :
+    logging.info("Final check is Ok: every row is accounted for .")
 else:
-    print("!!! Warning !!! : Final check failed: the total number of todos does not match the sum of accepted and rejected todos.")
+    logging.error("Final check failed: the total number of todos does not match with accepted todo + rejected todos.")
+    raise SystemExit(1)
 
 
 # SUMMARY
-print(f"--- SUMMARY ---\nCompleted todos: {completed}\nIncompleted todos: {incompleted}\nTodos per user: {todos_per_user}")
+logging.info("--- SUMMARY ---")
+logging.info("Completed todos: %d", completed)
+logging.info("Incompleted todos: %d", incompleted)
+logging.info("Todos per user: %s", todos_per_user)
 
 
 # save the todos list to a JSON file
@@ -135,3 +151,8 @@ with open("rejected_todos.csv", "w" , newline="") as f:
     writer = csv.DictWriter(f, fieldnames=["id", "reason"])
     writer.writeheader()
     writer.writerows(rejected_todo)
+
+
+logging.info("Summary saved to todo_summary.json ")
+logging.info("Rejected todos saved to rejected_todos.csv")
+
